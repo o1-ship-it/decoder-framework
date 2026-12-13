@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>结构信息追踪器</title>
+<style>
+:root{--paper:#f5f5ef;--ink:#142f35;--teal:#006b5e;--dim:#536967;--line:#d4ddd6;--pale:#dcf1e8;--rust:#a13821}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--paper);font:15px/1.62 "Microsoft YaHei",system-ui,sans-serif}
+main{max-width:1140px;margin:auto;padding:34px 24px 50px}header,nav,.row,.tools{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(27px,4vw,38px);letter-spacing:.02em;font-weight:750}h2{font-size:19px}h3{font-size:16px;margin:14px 0 6px}
+small,.dim,footer{font-size:13px;color:var(--dim)}.eyebrow{font:bold 12px/1.5 Consolas,monospace;color:var(--teal);letter-spacing:.13em}
+button,.upload{font:inherit;font-size:14px;cursor:pointer;background:#fff;border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:7px 13px}
+button:hover,.upload:hover{border-color:var(--teal)}button.on,.primary{color:white;background:var(--teal);border-color:var(--teal)}
+nav{justify-content:flex-start;margin:22px 0 12px;gap:7px}nav button{border-radius:30px}
+section,details.editor{padding:20px 23px;background:#fff;border:1px solid var(--line);border-radius:14px;margin:12px 0;min-width:0}
+summary{cursor:pointer;font-weight:bold;color:var(--teal)}details[open]>summary{margin-bottom:10px}
+details.editor{padding:13px 21px}textarea{display:block;width:100%;min-height:180px;padding:14px;background:#f9faf8;border:1px solid var(--line);border-radius:8px;margin:10px 0}
+code,textarea,.num,td{font-family:Consolas,monospace;font-variant-numeric:tabular-nums}code{color:var(--teal);overflow-wrap:anywhere}
+#timeline{display:flex;overflow-x:auto;gap:8px;padding:12px 0 5px}
+.frame{flex:1;min-width:132px;background:#f7f9f6;text-align:left;padding:11px 14px}.frame.on{background:var(--ink);border-color:var(--ink)}
+.frame small{color:inherit;opacity:.86;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bits{display:flex;gap:4px;margin:9px 0}
+.bits b{background:#e5eae7;display:grid;place-items:center;font:600 14px Consolas,monospace;height:28px;width:26px;color:#69817e;border-radius:5px}
+.bits .hit{background:var(--teal);color:white}.on .bits b{background:#345157;color:#acbfbb}.on .bits .hit{background:#95ebc4;color:#0b3b35}
+.frame strong{font-size:16px}.grid{display:grid;grid-template-columns:1.18fr 1fr;gap:12px}.grid section{margin:0}
+#story{font-weight:600;margin:10px 0 3px;color:var(--teal)}.warn,#error{color:var(--rust)!important}
+.pill{background:var(--pale);color:var(--teal);font-size:13px;font-weight:600;padding:4px 10px;border-radius:6px}
+table{border-collapse:separate;border-spacing:3px;width:100%;margin:9px 0;font-size:14px}
+td,th{text-align:center;padding:7px 4px;border-radius:5px;background:#f2f5f2;min-width:36px}
+th{font-weight:500;font-size:13px;color:var(--dim)}.sum{background:#e9efec;font-weight:bold}
+.scroll{overflow:auto}.legend{display:flex;gap:16px;align-items:center;margin:10px 0 0;font-size:13px}
+.positive{color:var(--teal)}.negative{color:var(--rust)}.num{font-size:22px;font-weight:bold}
+.line{border-top:1px solid var(--line);margin:13px 0}#detail{margin-top:8px}#detail p{margin:5px 0}
+#detail details,#common details{margin:10px 0 0;font-size:14px}.tools{justify-content:flex-start;gap:8px}
+#terms{max-height:170px;overflow:auto}.note{padding:12px 16px;background:#f1f6f1;border-radius:8px;margin:12px 0}
+#common code{display:inline-block;padding:2px 7px;margin:3px 2px;background:#ecf3ed;border-radius:4px}
+footer{margin-top:15px}#error:empty{display:none}#error{padding:10px}
+@media(max-width:800px){main{padding:15px 12px}.grid{grid-template-columns:1fr}section{padding:16px}.frame{min-width:115px;padding:10px}.tools{gap:5px}button,.upload{padding:7px 10px}}
+</style>
+<main>
+<header><div><div class="eyebrow">FINITE DYNAMICS &nbsp; / &nbsp; 离线实验</div>
+<h1>结构信息追踪器</h1>
+<p class="dim">追踪一个初始问题，查看每一步需要联合读取哪些位置。</p></div>
+<div class="tools"><button id="saveInput">保存输入</button><button class="primary" id="saveCert">导出证书 ↓</button></div></header>
+<nav id="samples" aria-label="内置实验"></nav>
+<details class="editor" id="editor"><summary>编辑或导入自己的变换表</summary>
+<p class="dim">bits 取 1 至 6。target 填与位数等长的奇偶掩码，或按状态编号填写全部 0/1 答案。每步 map 的第 x 项是状态 x 的去向，从 0 开始编号。最多 32 步。</p>
+<textarea aria-label="输入 JSON" spellcheck="false" id="input"></textarea>
+<div class="tools"><button id="run" class="primary">计算这张表</button><button id="open">导入 JSON</button><input id="file" type="file" accept=".json,application/json" hidden><small>所有计算只在本机进行。</small></div></details>
+<p id="error" role="alert"></p>
+<div id="result">
+<section>
+<div class="row"><h2 id="question"></h2><small id="scope"></small></div>
+<div id="timeline"></div>
+<p id="story"></p>
+<p class="dim">点击任一步查看证据。高亮的是足以读出目标的一组最少位置。位置从左至右标为 A 至 F，同样大小时选数字最小的掩码。</p>
+</section>
+<div class="grid">
+<section><div class="row"><h2>各阶关系如何变化</h2><span id="time" class="pill"></span></div>
+<div id="matrix"></div></section>
+<section><div class="row"><h2>怎样读回初始答案</h2><span id="verdict" class="pill"></span></div><div id="detail"></div></section>
+</div>
+<section id="common"></section>
+</div>
+<footer>初态等概率 · 确定性更新 · 精确分数。独立核验时，把保存的输入和证书一起交给工具包中的 verify.py。</footer>
+</main>
+<script src="flow.js"></script>
+<script>
+"use strict";
+const el=id=>document.getElementById(id);
+const examples=Flow.fixtures(), names=["逐层转移","分散与重聚","相同权重下的抵消","擦除后追踪 A","部分丢失","擦除后追踪 A ⊕ D"];
+let cert=null;
+const bin=m=>Flow.binary(m,cert.input.bits);
+const positions=m=>[...bin(m)].map((v,i)=>v==="1"?"ABCDEF"[i]:"").filter(Boolean);
+const frac=v=>{const [a,b=1]=v.split("/").map(Number);return a/b};
+const targetSign=x=>cert.input.target.length===cert.input.bits ?
+  Flow.weight(x&parseInt(cert.input.target,2))%2:Number(cert.input.target[x]);
+const esc=s=>s.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
+const parity=m=>positions(m).join(" ⊕ ")||"0";
+function hide(message){
+  cert=null;el("result").hidden=true;el("error").textContent=message;
+  el("saveCert").disabled=el("saveInput").disabled=true;
+  for(const button of el("samples").children)button.classList.remove("on");
+}
+function calculate(index=-1){
+  hide("");
+  try{
+    cert=Flow.analyze(JSON.parse(el("input").value.replace(/^\uFEFF/,"")));
+    el("result").hidden=false;
+    el("saveCert").disabled=el("saveInput").disabled=false;
+    if(index>=0)el("samples").children[index].classList.add("on");
+    const {bits,target,steps}=cert.input;
+    el("question").textContent=target.length===bits ? "初始目标 X = "+parity(parseInt(target,2)) : "初始目标 X 由真值表指定";
+    el("scope").textContent=bits+" 位 · "+2**bits+" 个初态 · "+steps.length+" 步";
+    el("timeline").innerHTML=cert.frames.map((f,t)=>{
+      const m=f.exactMask;
+      const boxes=[...bin(m??0)].map((v,i)=>'<b class="'+(v==="1"?"hit":"")+'">'+"ABCDEF"[i]+'</b>').join("");
+      return '<button class="frame"><small>'+t+' · '+(t?esc(steps[t-1].name):"初态")+'</small><span class="bits">'+boxes+'</span><strong>'+
+        (m===null?"无法精确读出":Flow.weight(m)+" 位可读")+'</strong></button>';
+    }).join("");
+    [...el("timeline").children].forEach((button,i)=>button.onclick=()=>show(i));
+    const c=cert.common;
+    el("common").innerHTML='<div class="row"><h2>哪些量在每一步都守恒</h2><span class="pill">'+c.components.length+' 个连通分量</span></div>'+
+      '<p class="note">'+(c.targetInvariant?"目标 X 本身守恒。在每张表的每条边上，原公式的值都不变。":"目标 X 的原公式不守恒。能否换一个公式读回初始答案，需看上方各步的证据。")+'</p>'+
+      '<p>用同一个公式比较每张表的全部输入与输出，共有 <b>'+c.booleanCount+'</b> 个布尔守恒量，含两个常量。非零掩码对应的守恒奇偶式如下。</p>'+
+      (c.parityMasks.map(m=>'<code>'+parity(m)+'</code>').join("")||"无")+
+      '<details><summary>查看全部分量，自己构造守恒量</summary>每个分量内部统一赋 0 或 1，不同分量独立选择。'+
+      c.components.map(group=>'<div><code>'+group.map(bin).join(" · ")+'</code></div>').join("")+'</details>';
+    show(index===0||index===2 ? 2 : index===1 ? 1 : steps.length);
+  }catch(e){hide(e.message);el("editor").open=true}
+}
+function cell(v){
+  const q=frac(v);
+  if(!q)return '<td style="color:#82938c">0</td>';
+  return '<td style="background:rgba('+(q>0?"37,169,131":"226,91,42")+','+(.14+.43*Math.sqrt(Math.abs(q)))+')" class="'+(q>0?"positive":"negative")+'"><b>'+v+'</b></td>';
+}
+function drawMatrix(t,f){
+  if(!f.weights)return '<p class="note">有初态汇合，当前状态不再均匀覆盖整张表。这里停用可逆情形的正交分解，改查右侧的可恢复程度和读出证据。</p>';
+  const w=f.weights, j=f.transfer;
+  const heads=w.map((_,i)=>'<th>'+i+' 阶</th>').join("");
+  const bottom='<tr><th>当前</th>'+w.map(v=>'<td class="sum">'+v+'</td>').join("")+(j?'<td class="sum">1</td>':"")+'</tr>';
+  let html='<p class="dim">'+(j?'行是上一步的阶数，列是当前阶数。右边和下方分别给出各阶平方权重。':'初态的各阶平方权重。')+'</p>';
+  html+='<div class="scroll"><table><tr><th>'+(j?"前 ↓ 后 →":"阶数")+'</th>'+heads+(j?'<th>之前</th>':"")+'</tr>';
+  if(j)html+=j.map((row,i)=>'<tr><th>'+i+' 阶</th>'+row.map(cell).join("")+'<td class="sum">'+cert.frames[t-1].weights[i]+'</td></tr>').join("");
+  html+=bottom+'</table></div>';
+  if(j)html+='<div class="legend"><b class="positive">● 正贡献</b><b class="negative">● 负贡献</b>行和、列和均已精确核对</div>';
+  html+='<p class="dim">k 阶指涉及 k 个位置的奇偶项，0 阶是常量。格内数值是前后分量的平均乘积，可以相互抵消，单位并非比特。</p>';
+  return html;
+}
+function readTable(t,m){
+  const buckets=new Map(),n=2**cert.input.bits;
+  for(let x=0;x<n;x++){
+    let y=x;
+    for(const s of cert.input.steps.slice(0,t))y=s.map[y];
+    const key=[...bin(y)].filter((v,i)=>bin(m)[i]==="1").join("")||"空";
+    if(!buckets.has(key))buckets.set(key,[0,0]);
+    buckets.get(key)[targetSign(x)]++;
+  }
+  return '<details><summary>查表复核每一种可见结果</summary><div class="scroll" style="max-height:240px"><table><tr><th>当前 '+(positions(m).join("")||"无需读取")+'</th><th>X = 0 的初态数</th><th>X = 1 的初态数</th></tr>'+
+    [...buckets].sort().map(([k,[a,b]])=>'<tr><td>'+k+'</td><td>'+a+'</td><td>'+b+'</td></tr>').join("")+'</table></div></details>';
+}
+function show(t){
+  [...el("timeline").children].forEach((b,i)=>{b.classList.toggle("on",t===i);b.setAttribute("aria-pressed",String(t===i))});
+  const button=el("timeline").children[t];
+  const track=el("timeline");
+  track.scrollLeft=button.offsetLeft-track.offsetLeft-(track.clientWidth-button.clientWidth)/2;
+  const f=cert.frames[t],m=f.exactMask;
+  el("time").textContent=t?(t-1)+" → "+t:"初态";
+  el("matrix").innerHTML=drawMatrix(t,f);
+  el("verdict").textContent=m===null?"出现冲突":"精确可读";
+  el("verdict").classList.toggle("warn",m===null);
+  let story, detail="";
+  if(f.collision){
+    const [x,z,y]=f.collision;
+    story="初态 "+bin(x)+" 和 "+bin(z)+" 现在都变成 "+bin(y)+"，原答案分别是 "+targetSign(x)+" 和 "+targetSign(z)+"。";
+    detail='<p>即使读取全部位置也无法区分这一对初态。只接收当前状态的后续确定性更新无法补回这次区分。</p>';
+  }else if(f.terms?.length===1){
+    const [mask,c]=f.terms[0];
+    story="第 "+t+" 步，X = "+(c==="-1"?"1 ⊕ ":"")+parity(mask)+"。";
+    detail="<p>⊕ 表示异或。选中位置里 1 的个数为奇数时，异或结果为 1。常量项按公式直接使用。</p>";
+  }else{
+    story=m?"第 "+t+" 步，读取 "+positions(m).join("、")+" 即可确定 X。少读任何一位都无法保证答对。":"目标恒为 "+targetSign(0)+"，无需读取位置。";
+    detail="<p>展开下面的表，每行只有一种初始答案。位的选择固定，具体答案允许按表读取。</p>";
+  }
+  if(f.transfer?.flat().some(v=>v.startsWith("-")))story+=" 阶间存在负贡献。";
+  if(f.transfer&&JSON.stringify(f.weights)===JSON.stringify(cert.frames[t-1].weights))story+=" 前后各阶总权重相同。";
+  el("story").classList.toggle("warn",m===null);
+  el("story").textContent=story;
+  detail+=readTable(t,m??(2**cert.input.bits-1));
+  if(f.terms)detail+='<details><summary>查看 '+f.terms.length+' 个非零奇偶项</summary><p class="dim">将各项系数乘以对应奇偶式的符号后相加。和为 +1 读作 0，和为 −1 读作 1。偶数取正号，奇数取负号。</p><div id="terms">'+
+    f.terms.map(([m,c])=>'<div><code>'+bin(m)+' &nbsp; '+c+' × (−1)^('+parity(m)+')</code></div>').join("")+'</div></details>';
+  detail+='<div class="line"></div><div class="row"><span>可恢复程度 B &nbsp; <strong class="num">'+f.score+'</strong></span><small>可达状态 '+f.imageSize+' / '+2**cert.input.bits+'</small></div>'+
+    '<p class="dim">按当前完整状态分组，求每组初始答案 0 与 1 的比例差的平方，再按组大小加权平均。1 表示能完全恢复，0 表示每组各半。该数值并非答对概率。</p>';
+  el("detail").innerHTML=detail;
+}
+function load(i){
+  const task=examples[i];
+  el("input").value='{\n  "bits": '+task.bits+',\n  "target": "'+task.target+'",\n  "steps": [\n    '+task.steps.map(s=>JSON.stringify(s)).join(",\n    ")+'\n  ]\n}';
+  el("editor").open=false;calculate(i);
+}
+function save(name,obj){
+  if(!cert)return;
+  const link=document.createElement("a");
+  link.href=URL.createObjectURL(new Blob([JSON.stringify(obj,null,2)+"\n"],{type:"application/json"}));
+  link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+}
+names.forEach((s,i)=>{const btn=document.createElement("button");btn.textContent=s;btn.onclick=()=>load(i);el("samples").append(btn)});
+el("saveInput").onclick=()=>save("input.json",cert?.input);
+el("saveCert").onclick=()=>save("certificate.json",cert);
+el("input").oninput=()=>hide("输入已更改，请重新计算。");
+el("run").onclick=()=>calculate();
+el("open").onclick=()=>el("file").click();
+el("file").onchange=async e=>{
+  const file=e.target.files[0];if(!file)return;
+  try{el("input").value=await file.text();calculate()}catch(error){hide(error.message)}
+  e.target.value="";
+};
+load(0);
+</script>
+</html>

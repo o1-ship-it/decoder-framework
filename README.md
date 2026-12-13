@@ -1,9 +1,13 @@
 # Decoder Framework v1.0
 
-项目状态与路线见 [PROJECT_STATUS.md](C:/Users/s/Desktop/Theory/PROJECT_STATUS.md)。
-第一版发布说明见 [RELEASE_NOTES_v1.md](C:/Users/s/Desktop/Theory/RELEASE_NOTES_v1.md)。
+项目状态与路线见 [PROJECT_STATUS.md](PROJECT_STATUS.md)。
+第一版发布说明见 [RELEASE_NOTES_v1.md](RELEASE_NOTES_v1.md)。
 
 这是一个把“表示—推理—反馈—验证”落实为实验系统的最小版本。
+
+## 交互实验
+
+[Structure Flow · 结构信息追踪器](tools/structure-flow/) 可追踪一个初始问题经过多步更新后，能从哪些位置读回答案。它列出共同守恒量，在答案丢失时给出两个无法区分的初态。可[下载离线演示](tools/structure-flow/structure-flow.html?raw=1)，也可用 Python 独立核验计算结果。
 
 ## 统一入口
 
